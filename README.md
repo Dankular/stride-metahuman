@@ -44,20 +44,33 @@ Epic's sample DNA files in MetaHuman-DNA-Calibration are licensed for Unreal Eng
     cmake --build build/ict2dna
     build/ict2dna/ict2dna ICT-FaceKit/FaceXModel ict.dna
 
-Checked in a headless Stride 4.5.12-beta game (Vulkan on lavapipe): 57 of 57 morph targets matched, and
-neutral, jaw open, and smile with a left-eye blink rendered correctly with flat materials.
+### The test rig
+
+The converter builds a joint rig, with blend shapes only as correctives, derived from the expression meshes:
+
+- 205 joints: root, head, jaw, two eyes and 200 face joints. 601 joint attributes are driven by the 57 controls.
+- The jaw pivot and angle (25.3 degrees) are fitted to the lower teeth; `eyeLook*` controls rotate the eye joints.
+- Each vertex has up to four weights. Face joint translations are a least-squares fit to each expression.
+- Blend shapes hold the remainder, worked back through the jaw and eye rotations because Stride applies them before skinning.
+
+Checked in a headless Stride 4.5.12-beta game (Vulkan on lavapipe):
+
+- All 205 joints and 57 morph targets matched.
+- Skinning on the CPU from the live Stride skeleton and morph weights, each control at 1 is within 0.06 mm of its
+  source mesh over the eight loaded surfaces.
+- Joints alone reproduce 55% of all movement (rms error measure): jaw open 93%, smile 61%, blink only 20%.
+- Halfway jaw open differs by up to 2.4 mm from a straight blend of the two meshes, because the joint swings on an arc.
 
 Limits:
 
-- This is not a MetaHuman rig. It has 57 blend shape controls; the root, head and jaw joints are placeholders and
-  every vertex is weighted to the head, so joint posing is not exercised by this data.
-- `DnaModel` loads LOD 0 only and writes no tangents, so normal maps will not work yet.
+- This is not a MetaHuman rig and has no PSD (combination) correctives, twist or swing joints, or animated maps.
+- `DnaModel` loads LOD 0 only, writes no tangents and keeps four weights per vertex. A MetaHuman DNA with more will lose some.
+- Joint rotations assume the xyz sequence; the binding does not expose the DNA's rotation sequence or signs.
 - Eyes render blank: the iris mesh covers the whole eyeball inside the sclera, and no textures are loaded.
-- Skin weights are cut to the four strongest per vertex.
 
 ## Build order
 
-1. **Prove the data.** Done for test data (above). Still to do with a real MetaHuman DNA, to check joints and skinning.
+1. **Prove the data.** Done for a test joint rig (above). Still to do with a real MetaHuman DNA.
 2. **Load the plugin** in Game Studio 4.5.12-beta and check its tools against a real project.
 3. **Basic look.** Base colour and normal maps with a simple skin material.
 4. **Hair cards.**

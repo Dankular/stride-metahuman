@@ -32,7 +32,8 @@ public static class DnaModel
             var t = rig.NeutralTranslation(j);
             var r = rig.NeutralRotation(j) * toRadians;
             var parent = rig.JointParent(j);
-            var rotation = Quaternion.RotationX(r.X) * Quaternion.RotationY(r.Y) * Quaternion.RotationZ(r.Z);
+            // Row-vector matrices apply left to right: X, then Y, then Z, matching RigLogic's xyz sequence.
+            var rotation = Quaternion.RotationMatrix(Matrix.RotationX(r.X) * Matrix.RotationY(r.Y) * Matrix.RotationZ(r.Z));
             var position = new Vector3(t.X, t.Y, t.Z) * scale;
             nodes[j] = new ModelNodeDefinition
             {
