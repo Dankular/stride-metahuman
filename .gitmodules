@@ -1,0 +1,3 @@
+[submodule "external/OpenRigLogic.NET"]
+	path = external/OpenRigLogic.NET
+	url = https://github.com/Dankular/OpenRigLogic.NET
