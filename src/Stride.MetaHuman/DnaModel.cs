@@ -25,28 +25,20 @@ public static class DnaModel
         float toRadians = descriptor.Rotation == RotationUnit.Degrees ? MathF.PI / 180 : 1f;
 
         var joints = rig.Names(NameKind.Joint);
-        var nodes = new ModelNodeDefinition[joints.Count];
-        var world = new Matrix[joints.Count];
-        for (var j = 0; j < joints.Count; j++)
+        // Stride needs parents before children; DNA does not promise that order.
+        var order = new List<int>(joints.Count);
+        var node = new int[joints.Count]; // joint index to skeleton node; 0 is the added root.
+        void Place(int j, int depth)
         {
-            var t = rig.NeutralTranslation(j);
-            var r = rig.NeutralRotation(j) * toRadians;
+            if (node[j] != 0) return;
+            if (depth > joints.Count) throw new InvalidDataException("The joint hierarchy has a cycle.");
             var parent = rig.JointParent(j);
-            // Row-vector matrices apply left to right: X, then Y, then Z, matching RigLogic's xyz sequence.
-            var rotation = Quaternion.RotationMatrix(Matrix.RotationX(r.X) * Matrix.RotationY(r.Y) * Matrix.RotationZ(r.Z));
-            var position = new Vector3(t.X, t.Y, t.Z) * scale;
-            nodes[j] = new ModelNodeDefinition
-            {
-                Name = joints[j],
-                ParentIndex = parent == j ? -1 : parent,
-                Flags = ModelNodeFlags.Default,
-                Transform = { Position = position, Rotation = rotation, Scale = Vector3.One },
-            };
-            if (parent > j)
-                throw new NotSupportedException("A joint is listed before its parent.");
-            var local = Matrix.RotationQuaternion(rotation) * Matrix.Translation(position);
-            world[j] = parent == j ? local : local * world[parent];
+            if (parent != j) Place(parent, depth + 1);
+            order.Add(j);
+            node[j] = order.Count;
         }
+        for (var j = 0; j < joints.Count; j++)
+            Place(j, 0);
 
         // Node 0 is replaced by the entity transform at run time, so joints sit under an added root.
         var skeletonNodes = new ModelNodeDefinition[joints.Count + 1];
@@ -55,10 +47,24 @@ public static class DnaModel
             Name = "dna_model", ParentIndex = -1, Flags = ModelNodeFlags.Default,
             Transform = { Rotation = Quaternion.Identity, Scale = Vector3.One },
         };
-        for (var j = 0; j < nodes.Length; j++)
+        var world = new Matrix[joints.Count];
+        foreach (var j in order)
         {
-            skeletonNodes[j + 1] = nodes[j];
-            skeletonNodes[j + 1].ParentIndex = nodes[j].ParentIndex + 1;
+            var t = rig.NeutralTranslation(j);
+            var r = rig.NeutralRotation(j) * toRadians;
+            var parent = rig.JointParent(j);
+            // Row-vector matrices apply left to right: X, then Y, then Z, matching RigLogic's xyz sequence.
+            var rotation = Quaternion.RotationMatrix(Matrix.RotationX(r.X) * Matrix.RotationY(r.Y) * Matrix.RotationZ(r.Z));
+            var position = new Vector3(t.X, t.Y, t.Z) * scale;
+            skeletonNodes[node[j]] = new ModelNodeDefinition
+            {
+                Name = joints[j],
+                ParentIndex = parent == j ? 0 : node[parent],
+                Flags = ModelNodeFlags.Default,
+                Transform = { Position = position, Rotation = rotation, Scale = Vector3.One },
+            };
+            var local = Matrix.RotationQuaternion(rotation) * Matrix.Translation(position);
+            world[j] = parent == j ? local : local * world[parent];
         }
 
         var model = new Model { Skeleton = new Skeleton { Nodes = skeletonNodes } };
@@ -71,7 +77,7 @@ public static class DnaModel
             if (surface == null)
                 continue;
             var mesh = BuildMesh(device, rig.LoadMesh(m), names[m], scale,
-                descriptor.Winding == FaceWinding.CounterClockwise, shapeNames, world);
+                descriptor.Winding == FaceWinding.CounterClockwise, shapeNames, world, node);
             mesh.MaterialIndex = model.Materials.Count;
             model.Materials.Add(new MaterialInstance(surface));
             model.Meshes.Add(mesh);
@@ -83,7 +89,7 @@ public static class DnaModel
     }
 
     private static Stride.Rendering.Mesh BuildMesh(GraphicsDevice device, OpenRigLogic.Mesh source, string name, float scale,
-        bool counterClockwise, IReadOnlyList<string> shapeNames, Matrix[] jointWorld)
+        bool counterClockwise, IReadOnlyList<string> shapeNames, Matrix[] jointWorld, int[] jointNode)
     {
         var count = source.Layouts.Length;
         const int stride = (3 + 3 + 2) * 4 + 4 * 2 + 4 * 4;
@@ -150,7 +156,7 @@ public static class DnaModel
             {
                 Bones = used.Select(joint => new MeshBoneDefinition
                 {
-                    NodeIndex = joint + 1,
+                    NodeIndex = jointNode[joint],
                     LinkToMeshMatrix = Matrix.Invert(jointWorld[joint]),
                 }).ToArray(),
             },

@@ -68,6 +68,14 @@ Limits:
 - Joint rotations assume the xyz sequence; the binding does not expose the DNA's rotation sequence or signs.
 - Eyes render blank: the iris mesh covers the whole eyeball inside the sclera, and no textures are loaded.
 
+## Checking a DNA header
+
+`tools/dnaheader` prints a file's descriptor and definition tables without reading geometry or rig behaviour:
+
+    cmake -S tools/dnaheader -B build/dnaheader -DCMAKE_BUILD_TYPE=Release
+    cmake --build build/dnaheader
+    build/dnaheader/dnaheader character.dna
+
 ## Build order
 
 1. **Prove the data.** Done for a test joint rig (above). Still to do with a real MetaHuman DNA.
